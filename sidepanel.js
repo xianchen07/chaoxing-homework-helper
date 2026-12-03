@@ -1161,7 +1161,7 @@ const AI_PROVIDER_PRESETS = {
   zhipu: {
     name: '智谱',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-    defaultModel: 'glm-4v-flash',
+    defaultModel: 'glm-4.6v-flash',
     keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys'
   },
   dashscope: {
@@ -1380,44 +1380,81 @@ ${qDescList}
         }
       }
     } else {
-      // OpenAI 兼容多模态接口（智谱 GLM-4V-Flash / 通义千问 Qwen-VL / 硅基流动 / 自定义）
+      // OpenAI 兼容多模态接口（智谱 GLM-4.6V/4V-Flash / 通义千问 Qwen-VL / 硅基流动 / 自定义）
       if (!baseUrl || !preferredModel) {
         throw new Error('请在「AI 设置」中填写完整的接口地址和模型名');
       }
-      els.aiSplitMatchBtn.textContent = `✨ 正在用 ${preferredModel} 看图抠题...`;
 
-      const contentParts = [{ type: 'text', text: promptText }];
-      state.pages.forEach((p, idx) => {
-        contentParts.push({ type: 'text', text: `[图片 page_index=${idx}（${p.label}）]` });
-        contentParts.push({
-          type: 'image_url',
-          image_url: {
-            url: `data:image/jpeg;base64,${canvasToAiJpegBase64(p.rawCanvas)}`
-          }
+      const callOpenAiVision = async (parts) => {
+        const resp = await fetch(baseUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: preferredModel,
+            messages: [{ role: 'user', content: parts }],
+            temperature: 0.1
+          })
         });
-      });
+        const body = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(body?.error?.message || body?.message || `HTTP ${resp.status}`);
+        }
+        const msgContent = body?.choices?.[0]?.message?.content;
+        if (typeof msgContent === 'string') return msgContent;
+        if (Array.isArray(msgContent)) return msgContent.map((c) => c.text || '').join('');
+        return '';
+      };
 
-      const resp = await fetch(baseUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: preferredModel,
-          messages: [{ role: 'user', content: contentParts }],
-          temperature: 0.1
-        })
-      });
-      const body = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(body?.error?.message || body?.message || `HTTP ${resp.status}`);
-      }
-      const msgContent = body?.choices?.[0]?.message?.content;
-      if (typeof msgContent === 'string') {
-        rawText = msgContent;
-      } else if (Array.isArray(msgContent)) {
-        rawText = msgContent.map((c) => c.text || '').join('');
+      // 初代 glm-4v-flash 仅支持单张图片输入：多页时自动逐页识别并汇总 segments
+      const isSingleImageModel = /^glm-4v-flash$/i.test(preferredModel);
+      if (isSingleImageModel && state.pages.length > 1) {
+        const mergedSegments = [];
+        for (let idx = 0; idx < state.pages.length; idx++) {
+          const p = state.pages[idx];
+          els.aiSplitMatchBtn.textContent = `✨ 正在用 ${preferredModel} 逐页抠题 (${idx + 1}/${state.pages.length})...`;
+          const singlePrompt = `你是一个精准的手写作业切图与题号匹配助手。
+当前提供的是第 ${idx + 1} 张手写作业页面图片（请将输出中的 page_index 固定填为 ${idx}）。
+学习通当前作业题目列表：
+${qDescList}
+
+请识别这张图片中的所有手写答题区域，只返回严格合法的 JSON：
+{"segments":[{"page_index":${idx},"question_index":1,"box_2d":[ymin,xmin,ymax,xmax]}]}
+规则：box_2d 为 0~1000 归一化坐标，完整框住该题手写内容；question_index 为对应题号。`;
+
+          const pageText = await callOpenAiVision([
+            { type: 'text', text: singlePrompt },
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/jpeg;base64,${canvasToAiJpegBase64(p.rawCanvas)}` }
+            }
+          ]);
+          const m = pageText.replace(/```json|```/gi, '').match(/\{[\s\S]*\}/);
+          if (m) {
+            const obj = JSON.parse(m[0]);
+            if (Array.isArray(obj.segments)) {
+              for (const s of obj.segments) {
+                mergedSegments.push({ ...s, page_index: idx });
+              }
+            }
+          }
+        }
+        rawText = JSON.stringify({ segments: mergedSegments });
+      } else {
+        els.aiSplitMatchBtn.textContent = `✨ 正在用 ${preferredModel} 看图抠题...`;
+        const contentParts = [{ type: 'text', text: promptText }];
+        state.pages.forEach((p, idx) => {
+          contentParts.push({ type: 'text', text: `[图片 page_index=${idx}（${p.label}）]` });
+          contentParts.push({
+            type: 'image_url',
+            image_url: {
+              url: `data:image/jpeg;base64,${canvasToAiJpegBase64(p.rawCanvas)}`
+            }
+          });
+        });
+        rawText = await callOpenAiVision(contentParts);
       }
     }
 
@@ -1519,6 +1556,9 @@ function diagnoseAiError(errMsg, provider = 'gemini') {
   if (/api key|unauthorized|401|permission_denied|403|invalid_api_key/i.test(msg)) {
     return `API Key 无效或无权限（${msg}）。请检查当前所选平台与 Key 是否匹配、有没有多余空格。`;
   }
+  if (/取值范围.*text|content\.type.*非法|does not support image/i.test(msg)) {
+    return `当前填写的是纯文本模型，不支持看图！请改为视觉模型（如智谱填 glm-4.6v-flash 或 glm-4v-flash，注意必须带字母 v；百炼填 qwen-vl-plus）。`;
+  }
   if (/model.*not.*exist|not found|404|not supported|invalid.*model/i.test(msg)) {
     return isGemini
       ? `当前账号暂不可用该模型（${msg}）。请在上方“模型”下拉框切换另一个模型再试。`
@@ -1549,14 +1589,15 @@ async function fetchAvailableVisionModels(baseUrl, apiKey) {
   // 优先把主流通用视觉模型排前面
   visionIds.sort((a, b) => {
     const score = (s) =>
-      /qwen3-vl-plus|qwen-vl-max|qwen-vl-plus|glm-4v-flash|qwen2\.5-vl-72b/i.test(s)
+      /qwen3-vl-plus|qwen-vl-max|qwen-vl-plus|glm-4\.6v-flash|glm-4v-flash|qwen3-vl-8b/i.test(s)
         ? 0
         : /latest|plus|max|flash/i.test(s)
           ? 1
           : 2;
     return score(a) - score(b);
   });
-  return visionIds.length > 0 ? visionIds.slice(0, 8) : allIds.slice(0, 8);
+  // 绝不回退到纯文本模型，避免误填导致看图报错
+  return visionIds.slice(0, 8);
 }
 
 async function handleFetchModelsClick() {
