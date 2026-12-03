@@ -1,6 +1,14 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="学习通作业助手 Banner" width="100%" />
+</p>
+
 # 学习通作业助手（Chaoxing Homework Helper）
 
 一个专为 **iPad（GoodNotes）+ 网盘自动同步 + 电脑浏览器（Chrome / Edge）** 打造的纯前端浏览器扩展，**同时支持国内零梯子直连方案与海外代理方案**，彻底告别「手机看题 -> 截屏 -> 传 iPad -> 写完再截屏 -> 逐题选图上传」的繁琐写作业流程。
+
+<p align="center">
+  <img src="docs/workflow.svg" alt="三步极速写作业闭环" width="100%" />
+</p>
 
 > **隐私与安全声明**：本扩展 100% 在本地浏览器运行（内置离线 `PDF.js`），不经过任何第三方中转服务器；API Key 仅保存在你的浏览器本地 `chrome.storage.local`；自动上传只将图片填入答题框，**绝不自动点击“提交”按钮**，也不绕过任何考试防作弊或禁止粘贴限制。
 
