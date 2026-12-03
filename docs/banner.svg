@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="55%" stop-color="#eff6ff"/>
+      <stop offset="100%" stop-color="#e0e7ff"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#1e293b" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="1200" height="420" rx="20" fill="url(#bgGrad)"/>
+  <circle cx="1090" cy="70" r="140" fill="#3b82f6" opacity="0.07"/>
+  <circle cx="950" cy="380" r="120" fill="#6366f1" opacity="0.08"/>
+
+  <!-- 左侧文案 -->
+  <rect x="64" y="58" width="214" height="32" rx="16" fill="#dbeafe"/>
+  <text x="171" y="79" text-anchor="middle" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">Chrome / Edge 浏览器扩展</text>
+
+  <text x="64" y="156" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="52" font-weight="800" fill="#0f172a">学习通作业助手</text>
+  <text x="66" y="196" font-family="Segoe UI, Inter, sans-serif" font-size="22" font-weight="600" fill="#475569">Chaoxing Homework Helper</text>
+
+  <text x="64" y="246" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="18" fill="#334155">告别反复截图传图 · iPad GoodNotes 协同 · AI 视觉自动抠题</text>
+
+  <!-- 特性胶囊标签 -->
+  <g font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600">
+    <rect x="64" y="280" width="142" height="36" rx="10" fill="url(#accentGrad)"/>
+    <text x="135" y="303" text-anchor="middle" fill="#ffffff">✨ AI 智能抠题</text>
+
+    <rect x="218" y="280" width="152" height="36" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="294" y="303" text-anchor="middle" fill="#1e293b">国内免梯子直连</text>
+
+    <rect x="382" y="280" width="148" height="36" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="456" y="303" text-anchor="middle" fill="#1e293b">一键上传 + 撤回</text>
+  </g>
+
+  <text x="64" y="364" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="13.5" fill="#64748b">100% 本地离线 PDF 解析 · 绝不自动误提交 · 开源免费 (MIT)</text>
+
+  <!-- 右侧示意图：iPad -> 云同步 -> 浏览器侧边栏 -->
+  <!-- iPad 卡片 -->
+  <g filter="url(#cardShadow)">
+    <rect x="640" y="76" width="206" height="266" rx="18" fill="#0f172a"/>
+    <rect x="650" y="88" width="186" height="242" rx="10" fill="#ffffff"/>
+    <!-- GoodNotes 横线 -->
+    <line x1="664" y1="126" x2="822" y2="126" stroke="#e2e8f0" stroke-width="1.2"/>
+    <line x1="664" y1="154" x2="822" y2="154" stroke="#e2e8f0" stroke-width="1.2"/>
+    <line x1="664" y1="182" x2="822" y2="182" stroke="#e2e8f0" stroke-width="1.2"/>
+    <line x1="664" y1="210" x2="822" y2="210" stroke="#e2e8f0" stroke-width="1.2"/>
+    <line x1="664" y1="238" x2="822" y2="238" stroke="#e2e8f0" stroke-width="1.2"/>
+    <line x1="664" y1="266" x2="822" y2="266" stroke="#e2e8f0" stroke-width="1.2"/>
+    <line x1="664" y1="294" x2="822" y2="294" stroke="#e2e8f0" stroke-width="1.2"/>
+
+    <!-- 手写题 1 框 -->
+    <rect x="662" y="102" width="162" height="86" rx="6" fill="#eff6ff" fill-opacity="0.5" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <text x="672" y="122" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#1d4ed8">1. ∫ x² dx = x³/3 + C</text>
+    <text x="672" y="148" font-family="Segoe UI, sans-serif" font-size="12" fill="#334155">lim (sin x / x) = 1</text>
+    <text x="672" y="174" font-family="Segoe UI, sans-serif" font-size="12" fill="#334155">∴ 原式 = 1/3</text>
+
+    <!-- 手写题 2 框 -->
+    <rect x="662" y="200" width="162" height="96" rx="6" fill="#eef2ff" fill-opacity="0.55" stroke="#4f46e5" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <text x="672" y="220" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#4338ca">2. F = ma = 12 N</text>
+    <text x="672" y="246" font-family="Segoe UI, sans-serif" font-size="12" fill="#334155">W = F · s = 36 J</text>
+    <text x="672" y="274" font-family="Segoe UI, sans-serif" font-size="12" fill="#334155">答：做功 36 J</text>
+
+    <text x="743" y="320" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11.5" font-weight="600" fill="#64748b">GoodNotes 作业本.pdf</text>
+  </g>
+
+  <!-- 中间箭头 -->
+  <g>
+    <line x1="858" y1="208" x2="914" y2="208" stroke="url(#accentGrad)" stroke-width="4" stroke-linecap="round"/>
+    <polygon points="914,199 930,208 914,217" fill="#4f46e5"/>
+    <rect x="860" y="172" width="66" height="24" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+    <text x="893" y="188" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#2563eb">AI 抠题</text>
+  </g>
+
+  <!-- 右侧浏览器侧边栏卡片 -->
+  <g filter="url(#cardShadow)">
+    <rect x="938" y="64" width="212" height="292" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+    <!-- 顶栏 -->
+    <rect x="938" y="64" width="212" height="40" rx="14" fill="#f8fafc"/>
+    <rect x="938" y="90" width="212" height="14" fill="#f8fafc"/>
+    <line x1="938" y1="104" x2="1150" y2="104" stroke="#e2e8f0"/>
+    <text x="954" y="89" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="700" fill="#0f172a">学习通作业助手</text>
+    <rect x="1084" y="74" width="54" height="20" rx="10" fill="#dcfce7"/>
+    <text x="1111" y="88" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10.5" font-weight="700" fill="#15803d">已连接</text>
+
+    <!-- 卡片 1 -->
+    <rect x="952" y="118" width="184" height="68" rx="9" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+    <rect x="962" y="128" width="42" height="48" rx="5" fill="#ffffff" stroke="#cbd5e1"/>
+    <line x1="969" y1="142" x2="997" y2="142" stroke="#2563eb" stroke-width="2"/>
+    <line x1="969" y1="152" x2="992" y2="152" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="969" y1="162" x2="988" y2="162" stroke="#64748b" stroke-width="1.5"/>
+    <text x="1014" y="143" font-family="Microsoft YaHei, sans-serif" font-size="12" font-weight="700" fill="#0f172a">AI 第 1 题</text>
+    <text x="1014" y="162" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#15803d">已上传 ✓</text>
+
+    <!-- 卡片 2 -->
+    <rect x="952" y="198" width="184" height="68" rx="9" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+    <rect x="962" y="208" width="42" height="48" rx="5" fill="#ffffff" stroke="#cbd5e1"/>
+    <line x1="969" y1="222" x2="997" y2="222" stroke="#4f46e5" stroke-width="2"/>
+    <line x1="969" y1="232" x2="994" y2="232" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="969" y1="242" x2="986" y2="242" stroke="#64748b" stroke-width="1.5"/>
+    <text x="1014" y="223" font-family="Microsoft YaHei, sans-serif" font-size="12" font-weight="700" fill="#0f172a">AI 第 2 题</text>
+    <text x="1014" y="242" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#15803d">已上传 ✓</text>
+
+    <!-- 底部主按钮 -->
+    <rect x="952" y="294" width="184" height="40" rx="9" fill="url(#accentGrad)"/>
+    <text x="1044" y="319" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="700" fill="#ffffff">一键自动填入全部题目</text>
+  </g>
+</svg>
