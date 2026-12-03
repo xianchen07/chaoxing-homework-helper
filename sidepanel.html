@@ -20,8 +20,8 @@
         <label class="ai-model-label">
           接口：
           <select id="aiProviderSelect" class="mini-select">
-            <option value="gemini" selected>Google Gemini（需代理）</option>
-            <option value="zhipu">智谱 GLM-4V-Flash（国内免费直连）</option>
+            <option value="zhipu" selected>智谱 GLM-4.6V-Flash（国内免费直连，推荐）</option>
+            <option value="gemini">Google Gemini（需代理）</option>
             <option value="dashscope">阿里云百炼 Qwen-VL（国内直连）</option>
             <option value="siliconflow">硅基流动 SiliconFlow（国内直连）</option>
             <option value="openai_custom">自定义 OpenAI 兼容接口</option>
@@ -43,7 +43,7 @@
             <option value="gemini-4-hydrogen">gemini-4-hydrogen（免费高精度）</option>
             <option value="gemma-4-31b-it">gemma-4-31b-it（免费备用）</option>
           </select>
-          <input type="text" id="openaiModelInput" class="text-input hidden" placeholder="视觉模型名（如 glm-4v-flash）" />
+          <input type="text" id="openaiModelInput" class="text-input hidden" placeholder="视觉模型名（如 glm-4.6v-flash）" />
         </label>
         <button id="fetchModelsBtn" class="btn-mini hidden" title="实时拉取当前接口可用的视觉模型列表">查模型</button>
         <button id="testAiConnBtn" class="btn-mini">测试连接</button>
