@@ -1188,10 +1188,13 @@ const AI_PROVIDER_PRESETS = {
 let aiProfiles = {};
 
 function getProviderProfile(provider) {
-  const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini;
+  const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.zhipu;
   const saved = aiProfiles[provider] || {};
   let model = (saved.model || preset.defaultModel || '').trim();
   if (provider === 'gemini' && (!model || model === 'gemini-4-argon')) {
+    model = preset.defaultModel;
+  }
+  if (provider === 'zhipu' && (!model || /^glm-4-flash$/i.test(model))) {
     model = preset.defaultModel;
   }
   const baseUrl = (saved.baseUrl !== undefined ? saved.baseUrl : preset.baseUrl).trim();
@@ -1737,7 +1740,7 @@ async function initAiConfig() {
     updateBatchFileBar();
   }
 
-  const provider = stored.cx_ai_provider || 'gemini';
+  const provider = stored.cx_ai_provider || 'zhipu';
   aiProfiles =
     stored.cx_ai_profiles && typeof stored.cx_ai_profiles === 'object'
       ? { ...stored.cx_ai_profiles }
