@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>GoodNotes 答题纸导出预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 20px;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .toolbar h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      margin-right: auto;
+    }
+
+    .toolbar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #334155;
+    }
+
+    .toolbar select {
+      padding: 5px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+
+    .btn-primary {
+      padding: 8px 16px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+
+    .tip {
+      width: 100%;
+      font-size: 12px;
+      color: #64748b;
+      margin-top: -4px;
+    }
+
+    #pagesContainer {
+      max-width: 210mm;
+      margin: 20px auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .sheet {
+      background: #ffffff;
+      width: 210mm;
+      min-height: 277mm;
+      padding: 14mm 15mm;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .sheet.compact {
+      min-height: auto;
+      page-break-after: auto;
+      break-after: auto;
+      margin-bottom: 12px;
+    }
+
+    .sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      border-bottom: 1.5px solid #cbd5e1;
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .q-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .stem {
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: #1e293b;
+      margin-bottom: 14px;
+      word-break: break-word;
+    }
+
+    .stem img {
+      max-width: 100%;
+      height: auto;
+      vertical-align: middle;
+    }
+
+    .answer-area {
+      flex: 1;
+      min-height: 140mm;
+      border: 1px dashed #cbd5e1;
+      border-radius: 6px;
+      position: relative;
+    }
+
+    .sheet.compact .answer-area {
+      min-height: 95mm;
+    }
+
+    .answer-area.bg-blank {
+      background: #ffffff;
+    }
+
+    .answer-area.bg-lined {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent,
+        transparent 9.5mm,
+        #e2e8f0 9.5mm,
+        #e2e8f0 9.8mm
+      );
+    }
+
+    .answer-area.bg-grid {
+      background-size: 7mm 7mm;
+      background-image:
+        linear-gradient(to right, #e2e8f0 0.6px, transparent 0.6px),
+        linear-gradient(to bottom, #e2e8f0 0.6px, transparent 0.6px);
+    }
+
+    .answer-area.bg-dot {
+      background-size: 6mm 6mm;
+      background-image: radial-gradient(#cbd5e1 0.9px, transparent 0.9px);
+    }
+
+    .empty-msg {
+      text-align: center;
+      padding: 60px 20px;
+      color: #64748b;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 8mm;
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .toolbar { display: none !important; }
+      #pagesContainer {
+        max-width: none;
+        margin: 0;
+        gap: 0;
+      }
+      .sheet {
+        width: auto;
+        min-height: 276mm;
+        padding: 4mm 6mm;
+        box-shadow: none;
+      }
+      .sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .answer-area {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1 id="docTitle">GoodNotes 答题纸预览</h1>
+    <label>
+      答题区底纹：
+      <select id="bgSelect">
+        <option value="bg-lined" selected>淡横线（推荐）</option>
+        <option value="bg-grid">淡方格</option>
+        <option value="bg-dot">淡点阵</option>
+        <option value="bg-blank">纯空白</option>
+      </select>
+    </label>
+    <label>
+      排版：
+      <select id="layoutSelect">
+        <option value="one-per-page" selected>一题一页（推荐）</option>
+        <option value="compact">紧凑排版</option>
+      </select>
+    </label>
+    <label>
+      <input type="checkbox" id="onlySubjective" checked />
+      仅导出主观题/大题
+    </label>
+    <button class="btn-primary" id="printBtn">打印 / 另存为 PDF</button>
+    <div class="tip">提示：点击“打印 / 另存为 PDF”后，目标打印机选择“另存为 PDF”，直接保存到你的 Google Drive 同步文件夹，iPad 打开 GoodNotes 即可直接手写。</div>
+  </div>
+
+  <div id="pagesContainer"></div>
+
+  <script src="print.js"></script>
+</body>
+</html>
