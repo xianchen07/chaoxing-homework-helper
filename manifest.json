@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "学习通作业助手（GoodNotes 协同 & 自动上传）",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "学习通作业一键导出为“一题一页”GoodNotes 答题纸 PDF；写完后拖入 PDF 自动拆页、去白边、多页合并，并一键自动上传到每道大题输入框。",
   "permissions": [
     "sidePanel",
