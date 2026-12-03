@@ -26,6 +26,7 @@ const els = {
   aiBaseUrlInput: document.getElementById('aiBaseUrlInput'),
   geminiModelSelect: document.getElementById('geminiModelSelect'),
   openaiModelInput: document.getElementById('openaiModelInput'),
+  fetchModelsBtn: document.getElementById('fetchModelsBtn'),
   apiKeyLink: document.getElementById('apiKeyLink'),
   saveAiConfigBtn: document.getElementById('saveAiConfigBtn'),
   testAiConnBtn: document.getElementById('testAiConnBtn'),
@@ -1077,19 +1078,41 @@ function canvasToAiJpegBase64(srcCanvas) {
 }
 
 /**
- * 按归一化坐标 box_2d = [ymin, xmin, ymax, xmax] (0~1000) 从高清 Canvas 裁切区域
+ * 按坐标 box_2d = [ymin, xmin, ymax, xmax] 从高清 Canvas 裁切区域
+ * 自动兼容 0~1000 归一化坐标与绝对像素坐标（适配 Gemini 与国内 Qwen-VL / GLM-4V）
  */
 function cropCanvasByBox2d(srcCanvas, box2d) {
-  const [ymin, xmin, ymax, xmax] = box2d.map((v) => Math.max(0, Math.min(1000, Number(v) || 0)));
-  if (ymax <= ymin || xmax <= xmin) return null;
-
+  const nums = box2d.map((v) => Number(v) || 0);
   const w = srcCanvas.width;
   const h = srcCanvas.height;
+  const maxVal = Math.max(...nums);
+
+  let x0, y0, x1, y1;
+  if (maxVal <= 1000) {
+    // 0~1000 归一化坐标
+    const [ymin, xmin, ymax, xmax] = nums.map((v) => Math.max(0, Math.min(1000, v)));
+    if (ymax <= ymin || xmax <= xmin) return null;
+    x0 = Math.floor((xmin / 1000) * w);
+    y0 = Math.floor((ymin / 1000) * h);
+    x1 = Math.ceil((xmax / 1000) * w);
+    y1 = Math.ceil((ymax / 1000) * h);
+  } else {
+    // 部分模型返回基于压缩图（最大边 1400）的像素坐标，按比例映射回高清 Canvas
+    const maxDim = 1400;
+    const scaleBack = Math.max(w, h) > maxDim ? Math.max(w, h) / maxDim : 1;
+    const [ymin, xmin, ymax, xmax] = nums;
+    if (ymax <= ymin || xmax <= xmin) return null;
+    x0 = Math.floor(xmin * scaleBack);
+    y0 = Math.floor(ymin * scaleBack);
+    x1 = Math.ceil(xmax * scaleBack);
+    y1 = Math.ceil(ymax * scaleBack);
+  }
+
   const pad = 18;
-  const x0 = Math.max(0, Math.floor((xmin / 1000) * w) - pad);
-  const y0 = Math.max(0, Math.floor((ymin / 1000) * h) - pad);
-  const x1 = Math.min(w, Math.ceil((xmax / 1000) * w) + pad);
-  const y1 = Math.min(h, Math.ceil((ymax / 1000) * h) + pad);
+  x0 = Math.max(0, x0 - pad);
+  y0 = Math.max(0, y0 - pad);
+  x1 = Math.min(w, x1 + pad);
+  y1 = Math.min(h, y1 + pad);
   const cw = x1 - x0;
   const ch = y1 - y0;
   if (cw < 20 || ch < 20) return null;
@@ -1130,50 +1153,94 @@ function stackCanvasesVertically(canvases) {
 
 const AI_PROVIDER_PRESETS = {
   gemini: {
-    name: 'Google Gemini',
+    name: 'Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1/interactions',
     defaultModel: 'gemini-3.5-flash-lite',
     keyUrl: 'https://aistudio.google.com/apikey'
   },
   zhipu: {
-    name: '智谱 BigModel',
+    name: '智谱',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
     defaultModel: 'glm-4v-flash',
     keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys'
   },
   dashscope: {
-    name: '阿里云百炼 Qwen-VL',
+    name: '百炼',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
     defaultModel: 'qwen-vl-plus',
     keyUrl: 'https://bailian.console.aliyun.com/'
   },
   siliconflow: {
-    name: '硅基流动 SiliconFlow',
+    name: '硅基流动',
     baseUrl: 'https://api.siliconflow.cn/v1/chat/completions',
-    defaultModel: 'Qwen/Qwen2.5-VL-72B-Instruct',
+    defaultModel: 'Qwen/Qwen3-VL-8B-Instruct',
     keyUrl: 'https://cloud.siliconflow.cn/account/ak'
   },
   openai_custom: {
-    name: '自定义 OpenAI 兼容',
+    name: '自定义',
     baseUrl: '',
     defaultModel: '',
     keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys'
   }
 };
 
-function syncProviderUi(provider, keepModelAndUrl = false) {
+// 内存缓存各平台独立配置：{ [provider]: { apiKey, model, baseUrl, verified } }
+let aiProfiles = {};
+
+function getProviderProfile(provider) {
   const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini;
+  const saved = aiProfiles[provider] || {};
+  let model = (saved.model || preset.defaultModel || '').trim();
+  if (provider === 'gemini' && (!model || model === 'gemini-4-argon')) {
+    model = preset.defaultModel;
+  }
+  const baseUrl = (saved.baseUrl !== undefined ? saved.baseUrl : preset.baseUrl).trim();
+  return {
+    provider,
+    apiKey: (saved.apiKey || '').trim(),
+    model,
+    baseUrl,
+    verified: !!saved.verified
+  };
+}
+
+async function saveProviderProfile(provider, patch) {
+  const cur = getProviderProfile(provider);
+  const next = {
+    apiKey: patch.apiKey !== undefined ? String(patch.apiKey).trim() : cur.apiKey,
+    model: patch.model !== undefined ? String(patch.model).trim() : cur.model,
+    baseUrl: patch.baseUrl !== undefined ? String(patch.baseUrl).trim() : cur.baseUrl,
+    verified: patch.verified !== undefined ? !!patch.verified : cur.verified
+  };
+  aiProfiles[provider] = next;
+  await chrome.storage.local.set({
+    cx_ai_provider: provider,
+    cx_ai_profiles: aiProfiles
+  });
+  return { provider, ...next };
+}
+
+function loadProviderIntoUi(provider) {
+  const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini;
+  const prof = getProviderProfile(provider);
   const isGemini = provider === 'gemini';
 
+  els.aiProviderSelect.value = provider;
+  els.geminiKeyInput.value = prof.apiKey;
   els.geminiModelSelect.classList.toggle('hidden', !isGemini);
   els.openaiModelInput.classList.toggle('hidden', isGemini);
+  els.fetchModelsBtn.classList.toggle('hidden', isGemini);
   els.customEndpointRow.classList.toggle('hidden', isGemini);
   els.apiKeyLink.href = preset.keyUrl;
 
-  if (!keepModelAndUrl && !isGemini) {
-    if (preset.baseUrl) els.aiBaseUrlInput.value = preset.baseUrl;
-    if (preset.defaultModel) els.openaiModelInput.value = preset.defaultModel;
+  if (isGemini) {
+    els.geminiModelSelect.value = prof.model || preset.defaultModel;
+  } else {
+    els.openaiModelInput.value = prof.model || preset.defaultModel;
+    els.aiBaseUrlInput.value = prof.baseUrl || preset.baseUrl;
   }
+
+  updateAiButtonBadge(provider, !!prof.apiKey, prof.verified);
 }
 
 function getCurrentAiConfigFromInputs() {
@@ -1182,7 +1249,7 @@ function getCurrentAiConfigFromInputs() {
   const apiKey = els.geminiKeyInput.value.trim();
   const isGemini = provider === 'gemini';
   const model = isGemini
-    ? els.geminiModelSelect.value || 'gemini-3.5-flash-lite'
+    ? els.geminiModelSelect.value || preset.defaultModel
     : els.openaiModelInput.value.trim() || preset.defaultModel;
   const baseUrl = isGemini
     ? preset.baseUrl
@@ -1191,7 +1258,7 @@ function getCurrentAiConfigFromInputs() {
 }
 
 /**
- * 调用 Gemini 或国内 OpenAI 兼容视觉接口进行手写作业视觉定位、跨页归组与题号匹配
+ * 调用当前选中平台（Gemini 或国内 OpenAI 兼容视觉接口）进行手写作业视觉定位、跨页归组与题号匹配
  */
 async function handleAiSplitAndMatch() {
   if (!state.pages.length) {
@@ -1199,21 +1266,8 @@ async function handleAiSplitAndMatch() {
     return;
   }
 
-  const stored = await chrome.storage.local.get([
-    'cx_ai_provider',
-    'cx_gemini_key',
-    'cx_gemini_model',
-    'cx_ai_base_url',
-    'cx_openai_model'
-  ]);
-  const provider = stored.cx_ai_provider || 'gemini';
-  const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini;
-  const apiKey = (stored.cx_gemini_key || '').trim();
+  const { provider, apiKey, model: preferredModel, baseUrl } = getCurrentAiConfigFromInputs();
   const isGemini = provider === 'gemini';
-  const preferredModel = isGemini
-    ? stored.cx_gemini_model || 'gemini-3.5-flash-lite'
-    : (stored.cx_openai_model || preset.defaultModel || '').trim();
-  const baseUrl = (stored.cx_ai_base_url || preset.baseUrl || '').trim();
 
   // 免费层可用模型自动回退队列（仅 Gemini 使用）
   const fallbackQueue = [
@@ -1224,9 +1278,10 @@ async function handleAiSplitAndMatch() {
   ].filter((v, i, arr) => v && v !== 'gemini-4-argon' && arr.indexOf(v) === i);
 
   if (!apiKey) {
+    const pName = (AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini).name;
     els.aiConfigBox.classList.remove('hidden');
     els.geminiKeyInput.focus();
-    showToast('请先在顶部「AI 设置」填入 API Key（支持国内直连智谱/通义千问或 Gemini）', 3200);
+    showToast(`请先在顶部「AI 设置」填入 ${pName} 的 API Key`, 3200);
     return;
   }
 
@@ -1439,58 +1494,128 @@ ${qDescList}
   }
 }
 
-function updateAiButtonBadge(hasKey, verified) {
+function updateAiButtonBadge(provider, hasKey, verified) {
+  const pName = (AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini).name;
   if (verified) {
-    els.toggleAiConfigBtn.textContent = 'AI 已连接 ✓';
+    els.toggleAiConfigBtn.textContent = `${pName} 已连接 ✓`;
     els.toggleAiConfigBtn.classList.add('ai-ready');
   } else if (hasKey) {
-    els.toggleAiConfigBtn.textContent = 'AI 已填 Key';
+    els.toggleAiConfigBtn.textContent = `${pName} 待测试`;
     els.toggleAiConfigBtn.classList.remove('ai-ready');
   } else {
-    els.toggleAiConfigBtn.textContent = 'AI 未配置';
+    els.toggleAiConfigBtn.textContent = `${pName} 未配置`;
     els.toggleAiConfigBtn.classList.remove('ai-ready');
   }
 }
 
-function diagnoseAiError(errMsg) {
+function diagnoseAiError(errMsg, provider = 'gemini') {
   const msg = String(errMsg || '');
+  const isGemini = provider === 'gemini';
   if (/failed to fetch|networkerror|err_connection/i.test(msg)) {
-    return '无法连接 Google API：请确认浏览器已开启代理 / 科学上网，且能正常打开 aistudio.google.com。';
+    return isGemini
+      ? '无法连接 Google API：请确认浏览器已开启代理 / 科学上网，或切换为国内免梯子平台（智谱 / 百炼 / 硅基流动）。'
+      : '无法连接到接口地址：请检查网络连接和 API 地址是否填写正确。';
   }
-  if (/api key|unauthorized|401|permission_denied|403/i.test(msg)) {
-    return `API Key 无效或无权限（${msg}）。请检查是否复制完整、没有多余空格。`;
+  if (/api key|unauthorized|401|permission_denied|403|invalid_api_key/i.test(msg)) {
+    return `API Key 无效或无权限（${msg}）。请检查当前所选平台与 Key 是否匹配、有没有多余空格。`;
   }
-  if (/not found|404|not supported/i.test(msg)) {
-    return `当前账号暂不可用该模型（${msg}）。请在上方“模型”下拉框切换另一个模型再试。`;
+  if (/model.*not.*exist|not found|404|not supported|invalid.*model/i.test(msg)) {
+    return isGemini
+      ? `当前账号暂不可用该模型（${msg}）。请在上方“模型”下拉框切换另一个模型再试。`
+      : `模型名不存在或未开通（${msg}）。请点上方「查模型」自动拉取当前平台可用视觉模型名。`;
   }
   if (/429|quota|rate limit/i.test(msg)) {
-    return `触发频率或额度限制（${msg}），请稍等几十秒或切换到 gemini-3.5-flash-lite。`;
+    return isGemini
+      ? `触发频率或额度限制（${msg}），请稍等几十秒或切换到 gemini-3.5-flash-lite。`
+      : `触发平台频率或额度限制（${msg}），请稍等片刻或检查平台账户余额/免费额度。`;
   }
   return `连接失败：${msg}`;
+}
+
+async function fetchAvailableVisionModels(baseUrl, apiKey) {
+  if (!baseUrl || !apiKey) return [];
+  const modelsUrl = baseUrl.replace(/\/chat\/completions\/?$/i, '/models');
+  const resp = await fetch(modelsUrl, {
+    headers: { Authorization: `Bearer ${apiKey}` }
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !Array.isArray(data?.data)) return [];
+  const allIds = data.data.map((m) => m.id).filter(Boolean);
+  const visionIds = allIds.filter(
+    (id) =>
+      /vl|vision|4v|4o/i.test(id) &&
+      !/ocr|omni|audio|tts|embed|rerank|wanx|video|edit/i.test(id)
+  );
+  // 优先把主流通用视觉模型排前面
+  visionIds.sort((a, b) => {
+    const score = (s) =>
+      /qwen3-vl-plus|qwen-vl-max|qwen-vl-plus|glm-4v-flash|qwen2\.5-vl-72b/i.test(s)
+        ? 0
+        : /latest|plus|max|flash/i.test(s)
+          ? 1
+          : 2;
+    return score(a) - score(b);
+  });
+  return visionIds.length > 0 ? visionIds.slice(0, 8) : allIds.slice(0, 8);
+}
+
+async function handleFetchModelsClick() {
+  const { provider, apiKey, baseUrl } = getCurrentAiConfigFromInputs();
+  if (!apiKey || !baseUrl) {
+    showToast('请先填好 API Key 和接口地址');
+    return;
+  }
+  els.fetchModelsBtn.disabled = true;
+  els.aiTestResult.className = 'ai-test-result loading';
+  els.aiTestResult.textContent = '正在实时拉取该平台可用的视觉模型列表...';
+  els.aiTestResult.classList.remove('hidden');
+
+  try {
+    const models = await fetchAvailableVisionModels(baseUrl, apiKey);
+    if (models.length === 0) {
+      els.aiTestResult.className = 'ai-test-result err';
+      els.aiTestResult.textContent = '该接口未返回模型列表，请直接去平台控制台复制视觉模型名填入。';
+      return;
+    }
+    // 自动把第一个可用的视觉模型填进输入框并保存到当前平台配置
+    els.openaiModelInput.value = models[0];
+    await saveProviderProfile(provider, { apiKey, model: models[0], baseUrl, verified: false });
+    updateAiButtonBadge(provider, true, false);
+    els.aiTestResult.className = 'ai-test-result ok';
+    els.aiTestResult.textContent = `已自动填入并保存：${models[0]}。其他可用模型：${models.slice(1).join(' / ') || '无'}（点「测试连接」即可验证）`;
+  } catch (err) {
+    els.aiTestResult.className = 'ai-test-result err';
+    els.aiTestResult.textContent = `拉取模型列表失败：${err.message || err}`;
+  } finally {
+    els.fetchModelsBtn.disabled = false;
+  }
 }
 
 async function testGeminiConnection() {
   const { provider, apiKey, model, baseUrl } = getCurrentAiConfigFromInputs();
   if (!apiKey) {
     els.aiTestResult.className = 'ai-test-result err';
-    els.aiTestResult.textContent = '请先粘贴 API Key 再测试。';
+    els.aiTestResult.textContent = '请先粘贴当前平台的 API Key 再测试。';
     els.aiTestResult.classList.remove('hidden');
     return;
   }
 
-  // 先自动保存当前输入
-  await chrome.storage.local.set({
-    cx_ai_provider: provider,
-    cx_gemini_key: apiKey,
-    cx_gemini_model: els.geminiModelSelect.value,
-    cx_openai_model: els.openaiModelInput.value.trim(),
-    cx_ai_base_url: els.aiBaseUrlInput.value.trim()
-  });
+  // 先自动保存当前平台的独立配置
+  await saveProviderProfile(provider, { apiKey, model, baseUrl, verified: false });
 
   els.testAiConnBtn.disabled = true;
   els.aiTestResult.className = 'ai-test-result loading';
   els.aiTestResult.textContent = `正在连接 ${model} ...`;
   els.aiTestResult.classList.remove('hidden');
+
+  // 用 Canvas 生成合法的 32x32 白色 JPEG（满足 Qwen-VL / GLM-4V 最小分辨率 >= 28px 要求）
+  const tinyCanvas = document.createElement('canvas');
+  tinyCanvas.width = 32;
+  tinyCanvas.height = 32;
+  const tinyCtx = tinyCanvas.getContext('2d');
+  tinyCtx.fillStyle = '#ffffff';
+  tinyCtx.fillRect(0, 0, 32, 32);
+  const TINY_TEST_JPEG = tinyCanvas.toDataURL('image/jpeg', 0.8);
 
   const t0 = Date.now();
   try {
@@ -1521,7 +1646,15 @@ async function testGeminiConnection() {
         },
         body: JSON.stringify({
           model,
-          messages: [{ role: 'user', content: 'Reply OK' }],
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: 'Reply OK' },
+                { type: 'image_url', image_url: { url: TINY_TEST_JPEG } }
+              ]
+            }
+          ],
           max_tokens: 16
         })
       });
@@ -1532,15 +1665,16 @@ async function testGeminiConnection() {
       throw new Error(data?.error?.message || data?.message || `HTTP ${resp.status}`);
     }
     const sec = ((Date.now() - t0) / 1000).toFixed(1);
-    await chrome.storage.local.set({ cx_gemini_verified: true });
-    updateAiButtonBadge(true, true);
+    await saveProviderProfile(provider, { apiKey, model, baseUrl, verified: true });
+    updateAiButtonBadge(provider, true, true);
     els.aiTestResult.className = 'ai-test-result ok';
-    els.aiTestResult.textContent = `✅ 连接成功！模型 ${model} 可正常使用（耗时 ${sec}s）。`;
+    els.aiTestResult.textContent = `✅ 连接成功！模型 ${model} 可正常看图（耗时 ${sec}s）。`;
   } catch (err) {
-    await chrome.storage.local.set({ cx_gemini_verified: false });
-    updateAiButtonBadge(true, false);
+    await saveProviderProfile(provider, { apiKey, model, baseUrl, verified: false });
+    updateAiButtonBadge(provider, true, false);
     els.aiTestResult.className = 'ai-test-result err';
-    els.aiTestResult.textContent = `❌ ${diagnoseAiError(err?.message || err)}`;
+    const rawErr = err?.message || String(err);
+    els.aiTestResult.textContent = `❌ ${diagnoseAiError(rawErr, provider)}`;
   } finally {
     els.testAiConnBtn.disabled = false;
   }
@@ -1549,6 +1683,7 @@ async function testGeminiConnection() {
 async function initAiConfig() {
   const stored = await chrome.storage.local.get([
     'cx_ai_provider',
+    'cx_ai_profiles',
     'cx_gemini_key',
     'cx_gemini_model',
     'cx_openai_model',
@@ -1560,51 +1695,58 @@ async function initAiConfig() {
     state.savedDownloadIds = stored.cx_saved_download_ids;
     updateBatchFileBar();
   }
+
   const provider = stored.cx_ai_provider || 'gemini';
-  els.aiProviderSelect.value = provider;
-  if (stored.cx_gemini_key) {
-    els.geminiKeyInput.value = stored.cx_gemini_key;
+  aiProfiles =
+    stored.cx_ai_profiles && typeof stored.cx_ai_profiles === 'object'
+      ? { ...stored.cx_ai_profiles }
+      : {};
+
+  // 向下兼容迁移：把旧版单 Key 配置自动迁移到对应平台，不丢已有 Key
+  if (stored.cx_gemini_key && !aiProfiles[provider]?.apiKey) {
+    const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini;
+    aiProfiles[provider] = {
+      apiKey: stored.cx_gemini_key,
+      model:
+        provider === 'gemini'
+          ? stored.cx_gemini_model && stored.cx_gemini_model !== 'gemini-4-argon'
+            ? stored.cx_gemini_model
+            : preset.defaultModel
+          : stored.cx_openai_model || preset.defaultModel,
+      baseUrl: provider === 'gemini' ? preset.baseUrl : stored.cx_ai_base_url || preset.baseUrl,
+      verified: !!stored.cx_gemini_verified
+    };
+    await chrome.storage.local.set({ cx_ai_profiles: aiProfiles });
   }
-  if (stored.cx_gemini_model && stored.cx_gemini_model !== 'gemini-4-argon') {
-    els.geminiModelSelect.value = stored.cx_gemini_model;
-  } else {
-    els.geminiModelSelect.value = 'gemini-3.5-flash-lite';
-  }
-  const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini;
-  els.openaiModelInput.value = stored.cx_openai_model || preset.defaultModel || '';
-  els.aiBaseUrlInput.value = stored.cx_ai_base_url || preset.baseUrl || '';
-  syncProviderUi(provider, true);
-  updateAiButtonBadge(!!stored.cx_gemini_key, !!stored.cx_gemini_verified);
+
+  loadProviderIntoUi(provider);
 }
 
 // 事件绑定
-els.aiProviderSelect.addEventListener('change', () => {
-  syncProviderUi(els.aiProviderSelect.value, false);
+els.aiProviderSelect.addEventListener('change', async () => {
+  const newProvider = els.aiProviderSelect.value;
+  await chrome.storage.local.set({ cx_ai_provider: newProvider });
+  loadProviderIntoUi(newProvider);
   els.aiTestResult.classList.add('hidden');
 });
 els.toggleAiConfigBtn.addEventListener('click', () => {
   els.aiConfigBox.classList.toggle('hidden');
 });
 els.saveAiConfigBtn.addEventListener('click', async () => {
-  const { provider, apiKey } = getCurrentAiConfigFromInputs();
-  await chrome.storage.local.set({
-    cx_ai_provider: provider,
-    cx_gemini_key: apiKey,
-    cx_gemini_model: els.geminiModelSelect.value,
-    cx_openai_model: els.openaiModelInput.value.trim(),
-    cx_ai_base_url: els.aiBaseUrlInput.value.trim(),
-    cx_gemini_verified: false
-  });
-  updateAiButtonBadge(!!apiKey, false);
+  const { provider, apiKey, model, baseUrl } = getCurrentAiConfigFromInputs();
+  await saveProviderProfile(provider, { apiKey, model, baseUrl, verified: false });
+  updateAiButtonBadge(provider, !!apiKey, false);
   if (apiKey) {
     // 保存后顺便自动测一次连通性，立刻看到是否接上
     testGeminiConnection();
   } else {
     els.aiTestResult.classList.add('hidden');
-    showToast('已清空 API Key');
+    const pName = (AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.gemini).name;
+    showToast(`已清空 ${pName} 的 API Key`);
   }
 });
 els.testAiConnBtn.addEventListener('click', testGeminiConnection);
+els.fetchModelsBtn.addEventListener('click', handleFetchModelsClick);
 els.aiSplitMatchBtn.addEventListener('click', handleAiSplitAndMatch);
 els.rescanBtn.addEventListener('click', scanActiveTab);
 els.exportWorksheetBtn.addEventListener('click', handleExportWorksheet);
